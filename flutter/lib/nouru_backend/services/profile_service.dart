@@ -93,7 +93,7 @@ class ProfileService {
       if (activityLevel != null) 'activityLevel': activityLevelToString(activityLevel),
       if (goalType != null) 'goalType': goalType.name,
       if (units != null) 'units': units.name,
-      if (timezone != null) 'timezone': timezone,
+      'timezone': ?timezone,
       if (reminderSettings != null) 'reminderSettings': reminderSettings.toMap(),
     };
     if (changes.isNotEmpty) await refs.user().update(changes);

@@ -1,7 +1,7 @@
 /// NOURU data layer for the Firebase Spark (free) plan.
 ///
 /// Import this one file:
-///   import 'package:<your_app>/nouru_backend/nouru_backend.dart';
+///   `import 'package:<your_app>/nouru_backend/nouru_backend.dart';`
 library;
 
 export 'config.dart';
