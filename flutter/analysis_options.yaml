@@ -1,0 +1,6 @@
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    # Tests import lib/ by relative path so they also work after copying into an app.
+    avoid_relative_lib_imports: false

@@ -1,0 +1,279 @@
+rules_version = '2';
+
+// NOURU Firestore security rules (Spark plan: no Cloud Functions)
+//
+// With no server code, the Flutter app writes everything itself, so these
+// rules are the only server-side protection:
+//   - Users can read/write only documents under their own users/{uid}.
+//   - Every write is type-, key- and range-checked.
+//   - foods/ is read-only, except that a signed-in user may raise a dish's
+//     popularity by exactly 1 (what the app does when a dish is logged).
+//   - Images are small base64 JPEG thumbnails (<= ~150 KB) in users/{uid}/images.
+//
+// Known trade-off: a user could write wrong numbers into their *own*
+// dailySummaries. They can't affect anyone else; the app recomputes a day's
+// summary from its logs on every log change, which self-heals it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isNum(v) {
+      return v is int || v is float;
+    }
+
+    function inRange(v, lo, hi) {
+      return isNum(v) && v >= lo && v <= hi;
+    }
+
+    function isDateStr(v) {
+      return v is string
+        && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isTimeStr(v) {
+      return v is string && v.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function strLen(v, lo, hi) {
+      return v is string && v.size() >= lo && v.size() <= hi;
+    }
+
+    function optStr(d, k, hi) {
+      return !(k in d) || d[k] == null || strLen(d[k], 0, hi);
+    }
+
+    // Optional reference to a users/{uid}/images/{id} document.
+    function optImageId(d) {
+      return !('photoId' in d) || d.photoId == null
+        || (d.photoId is string && d.photoId.matches('^[A-Za-z0-9_-]{1,64}$'));
+    }
+
+    // Seven tracked nutrients (kcal / g / sodium mg) with a scale multiplier
+    // so per-entry and per-day ceilings share one definition.
+    function nutrientsWithin(n, k) {
+      return n is map
+        && n.keys().hasOnly(['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'sodium'])
+        && n.keys().hasAll(['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'sodium'])
+        && inRange(n.calories, 0, 10000 * k)
+        && inRange(n.protein, 0, 1000 * k)
+        && inRange(n.carbs, 0, 2000 * k)
+        && inRange(n.fat, 0, 1000 * k)
+        && inRange(n.fiber, 0, 500 * k)
+        && inRange(n.sugar, 0, 2000 * k)
+        && inRange(n.sodium, 0, 50000 * k);
+    }
+
+    function validNutrients(n) {
+      return nutrientsWithin(n, 1);
+    }
+
+    function validSlot(m, k) {
+      return k in m
+        && m[k] is map
+        && m[k].keys().hasOnly(['enabled', 'time'])
+        && m[k].enabled is bool
+        && isTimeStr(m[k].time);
+    }
+
+    function validReminders(r) {
+      return r is map
+        && r.keys().hasOnly(['enabled', 'meals'])
+        && r.enabled is bool
+        && r.meals is map
+        && r.meals.keys().hasOnly(['breakfast', 'lunch', 'dinner', 'snack'])
+        && validSlot(r.meals, 'breakfast')
+        && validSlot(r.meals, 'lunch')
+        && validSlot(r.meals, 'dinner')
+        && validSlot(r.meals, 'snack');
+    }
+
+    function profileKeys() {
+      return ['displayName', 'email', 'photoId', 'birthDate', 'sex', 'heightCm', 'currentWeightKg',
+              'activityLevel', 'goalType', 'units', 'timezone', 'reminderSettings', 'createdAt'];
+    }
+
+    // Fields the app may change after creation (email and createdAt are fixed).
+    function profileEditableKeys() {
+      return ['displayName', 'photoId', 'birthDate', 'sex', 'heightCm', 'currentWeightKg',
+              'activityLevel', 'goalType', 'units', 'timezone', 'reminderSettings'];
+    }
+
+    function validProfile(d) {
+      return d.keys().hasOnly(profileKeys())
+        && strLen(d.displayName, 1, 60)
+        && optImageId(d)
+        && (!('birthDate' in d) || d.birthDate == null || isDateStr(d.birthDate))
+        && (!('sex' in d) || d.sex == null || d.sex in ['male', 'female'])
+        && (!('heightCm' in d) || d.heightCm == null || inRange(d.heightCm, 50, 272))
+        && (!('currentWeightKg' in d) || d.currentWeightKg == null || inRange(d.currentWeightKg, 20, 400))
+        && d.activityLevel in ['sedentary', 'light', 'moderate', 'active', 'very_active']
+        && d.goalType in ['lose', 'maintain', 'gain']
+        && d.units in ['metric', 'imperial']
+        && strLen(d.timezone, 1, 64)
+        && validReminders(d.reminderSettings);
+    }
+
+    function validFoodLog(d) {
+      return d.keys().hasOnly(['date', 'mealType', 'source', 'foodRefId', 'name', 'quantity',
+                               'servingUnit', 'nutrientsSnapshot', 'photoId', 'loggedAt'])
+        && d.keys().hasAll(['date', 'mealType', 'source', 'name', 'quantity',
+                            'servingUnit', 'nutrientsSnapshot', 'loggedAt'])
+        && isDateStr(d.date)
+        && d.mealType in ['breakfast', 'lunch', 'dinner', 'snack']
+        && d.source in ['pinoy', 'usda', 'custom', 'recipe']
+        && (d.source == 'custom'
+              ? (!('foodRefId' in d) || d.foodRefId == null || strLen(d.foodRefId, 1, 128))
+              : ('foodRefId' in d && strLen(d.foodRefId, 1, 128)))
+        && strLen(d.name, 1, 120)
+        && isNum(d.quantity) && d.quantity > 0 && d.quantity <= 100
+        && strLen(d.servingUnit, 1, 60)
+        && validNutrients(d.nutrientsSnapshot)
+        && optImageId(d)
+        && d.loggedAt is timestamp;
+    }
+
+    // ---------- users ----------
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && validProfile(request.resource.data)
+        && (request.resource.data.email == null || request.resource.data.email == request.auth.token.email)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(profileEditableKeys())
+        && validProfile(request.resource.data);
+
+      match /goals/{goalId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && goalId == 'current'
+          && request.resource.data.keys().hasOnly(
+               ['calorieTarget', 'proteinG', 'carbsG', 'fatG', 'waterTargetGlasses', 'updatedAt'])
+          && request.resource.data.keys().hasAll(
+               ['calorieTarget', 'proteinG', 'carbsG', 'fatG', 'waterTargetGlasses', 'updatedAt'])
+          && inRange(request.resource.data.calorieTarget, 800, 6000)
+          && inRange(request.resource.data.proteinG, 0, 400)
+          && inRange(request.resource.data.carbsG, 0, 800)
+          && inRange(request.resource.data.fatG, 0, 300)
+          && request.resource.data.waterTargetGlasses is int
+          && inRange(request.resource.data.waterTargetGlasses, 1, 30)
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      match /foodLogs/{logId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validFoodLog(request.resource.data);
+      }
+
+      // Maintained by the app (FoodLogService.recomputeDay, TrackingService.logWater).
+      match /dailySummaries/{date} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && isDateStr(date)
+          && request.resource.data.keys().hasOnly(['date', 'totals', 'waterGlasses', 'mealCount', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['date', 'totals', 'waterGlasses', 'mealCount', 'updatedAt'])
+          && request.resource.data.date == date
+          && nutrientsWithin(request.resource.data.totals, 5)
+          && request.resource.data.waterGlasses is int
+          && inRange(request.resource.data.waterGlasses, 0, 50)
+          && request.resource.data.mealCount is int
+          && inRange(request.resource.data.mealCount, 0, 4)
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      // One document per day; the doc ID is the date.
+      match /weightEntries/{entryDate} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && isDateStr(entryDate)
+          && request.resource.data.keys().hasOnly(['date', 'weightKg', 'updatedAt'])
+          && request.resource.data.date == entryDate
+          && inRange(request.resource.data.weightKg, 20, 400)
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      match /recipes/{recipeId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(
+               ['name', 'ingredients', 'servings', 'nutrientsPerServing', 'photoId', 'createdAt', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['name', 'ingredients', 'servings', 'nutrientsPerServing'])
+          && strLen(request.resource.data.name, 1, 80)
+          && request.resource.data.ingredients is list
+          && request.resource.data.ingredients.size() >= 1
+          && request.resource.data.ingredients.size() <= 50
+          && request.resource.data.servings is int
+          && inRange(request.resource.data.servings, 1, 50)
+          && validNutrients(request.resource.data.nutrientsPerServing)
+          && optImageId(request.resource.data);
+      }
+
+      // Doc ID = foodRefId (Pinoy slug, USDA fdcId or recipe id).
+      match /favorites/{foodRefId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['source', 'name', 'servingLabel', 'nutrients', 'addedAt'])
+          && request.resource.data.source in ['pinoy', 'usda', 'recipe']
+          && strLen(request.resource.data.name, 1, 120)
+          && optStr(request.resource.data, 'servingLabel', 60)
+          && (!('nutrients' in request.resource.data) || validNutrients(request.resource.data.nutrients))
+          && request.resource.data.addedAt is timestamp;
+      }
+
+      match /recentFoods/{foodRefId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(
+               ['source', 'refId', 'name', 'servingUnit', 'lastQuantity', 'nutrientsPerUnit', 'useCount', 'lastUsedAt'])
+          && request.resource.data.source in ['pinoy', 'usda', 'recipe']
+          && request.resource.data.refId == foodRefId
+          && strLen(request.resource.data.name, 1, 120)
+          && strLen(request.resource.data.servingUnit, 0, 60)
+          && inRange(request.resource.data.lastQuantity, 0, 100)
+          && validNutrients(request.resource.data.nutrientsPerUnit)
+          && request.resource.data.useCount is int
+          && request.resource.data.lastUsedAt == request.time;
+      }
+
+      // Base64 JPEG thumbnails (avatar and meal photos). 200,000 base64
+      // characters is about 150 KB of JPEG, well under Firestore's 1 MiB doc limit.
+      match /images/{imageId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && imageId.matches('^[A-Za-z0-9_-]{1,64}$')
+          && request.resource.data.keys().hasOnly(['kind', 'mimeType', 'data', 'width', 'height', 'createdAt'])
+          && request.resource.data.kind in ['avatar', 'meal', 'recipe']
+          && request.resource.data.mimeType == 'image/jpeg'
+          && strLen(request.resource.data.data, 100, 200000)
+          && request.resource.data.width is int && inRange(request.resource.data.width, 1, 2000)
+          && request.resource.data.height is int && inRange(request.resource.data.height, 1, 2000)
+          && request.resource.data.createdAt == request.time;
+        allow update: if false; // images are immutable; replace = create new + delete old
+      }
+    }
+
+    // ---------- shared catalog ----------
+    match /foods/{foodId} {
+      allow read: if signedIn();
+      // Seeded with the Admin SDK (tools/seed-foods.ts). Clients may only
+      // bump popularity by exactly one when they log the dish.
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['popularity'])
+        && request.resource.data.popularity == resource.data.popularity + 1;
+      allow create, delete: if false;
+    }
+
+    // Deny everything else by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
