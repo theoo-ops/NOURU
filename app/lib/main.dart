@@ -1,11 +1,11 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
-import 'firebase_options.dart';
+import 'core/firebase_env.dart';
 import 'providers/auth_provider.dart';
 import 'providers/daily_log_provider.dart';
+import 'providers/food_catalog_provider.dart';
 import 'providers/food_filter_provider.dart';
 import 'providers/goals_provider.dart';
 import 'providers/hydration_provider.dart';
@@ -13,9 +13,7 @@ import 'providers/profile_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await FirebaseEnv.initialize();
   runApp(
     MultiProvider(
       providers: [
@@ -39,6 +37,13 @@ Future<void> main() async {
           create: (_) => GoalsProvider(useFirestore: true),
           update: (_, auth, provider) =>
               (provider ?? GoalsProvider(useFirestore: true))
+                ..syncUser(auth.uid),
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, FoodCatalogProvider>(
+          lazy: false,
+          create: (_) => FoodCatalogProvider(useFirestore: true),
+          update: (_, auth, provider) =>
+              (provider ?? FoodCatalogProvider(useFirestore: true))
                 ..syncUser(auth.uid),
         ),
         ChangeNotifierProxyProvider<AuthProvider, FoodFilterProvider>(

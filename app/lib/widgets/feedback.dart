@@ -7,14 +7,19 @@ import 'buttons.dart';
 
 /// Placeholder UI for features that would need a backend in the real app.
 
-void showAppSnackBar(BuildContext context, String message, {SnackBarAction? action}) {
+void showAppSnackBar(
+  BuildContext context,
+  String message, {
+  SnackBarAction? action,
+  Duration duration = const Duration(seconds: 2),
+}) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
       content: Text(message),
       action: action,
-      duration: const Duration(seconds: 2),
+      duration: duration,
     ),
   );
 }

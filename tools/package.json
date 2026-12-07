@@ -11,13 +11,17 @@
     "seed": "tsx seed-foods.ts",
     "seed:dry-run": "tsx seed-foods.ts --dry-run",
     "test": "node --import tsx --test test/keywords.test.ts test/seedData.test.ts",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-nouru-rules \"node --import tsx --test test/rules.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "firebase-admin": "^13.0.2"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
     "@types/node": "^20.17.0",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^13.35.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }

@@ -20,12 +20,19 @@ class ProfileService {
   ProfileService([FirestoreRefs? refs]) : refs = refs ?? FirestoreRefs();
   final FirestoreRefs refs;
 
-  /// Call right after sign-up / sign-in. Creates users/{uid} if it doesn't
-  /// exist yet (safe to call every launch).
+  /// Call right after sign-up / sign-in. Creates users/{uid} and
+  /// users/{uid}/goals/current (with [Goals.defaults]) if either is missing,
+  /// so the Today/Dashboard screens always have targets to compare against.
+  /// Safe to call every launch (2 reads, writes only when something is missing).
   Future<void> ensureProfile(User user, {String timezone = 'Asia/Manila'}) async {
     final ref = refs.user(user.uid);
+    final goalsRef = ref.collection('goals').doc('current');
     final snap = await ref.get();
-    if (snap.exists) return;
+    if (snap.exists) {
+      final goalsSnap = await goalsRef.get();
+      if (!goalsSnap.exists) await _writeDefaultGoals(goalsRef);
+      return;
+    }
 
     final displayName = (user.displayName?.trim().isNotEmpty ?? false)
         ? user.displayName!.trim()
@@ -46,7 +53,11 @@ class ProfileService {
       'reminderSettings': ReminderSettings.defaults.toMap(),
       'createdAt': FieldValue.serverTimestamp(),
     });
+    await _writeDefaultGoals(goalsRef);
   }
+
+  Future<void> _writeDefaultGoals(DocumentReference<Map<String, dynamic>> goalsRef) =>
+      goalsRef.set({...Goals.defaults.toMap(), 'updatedAt': FieldValue.serverTimestamp()});
 
   Stream<UserProfile?> watchProfile() => refs.user().snapshots().map(
         (s) => s.exists ? UserProfile.fromMap(s.id, s.data()!) : null,

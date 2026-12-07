@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../models/meal_entry.dart';
 import '../providers/auth_provider.dart';
+import '../screens/custom_food_form_screen.dart';
 import '../screens/edit_profile_screen.dart';
 import '../screens/food_database_screen.dart';
 import '../screens/food_details_screen.dart';
@@ -27,6 +28,7 @@ abstract final class AppRoutes {
   static const String today = '/today';
   static const String foodLog = '/food-log';
   static const String foodDatabase = '/food-log/database';
+  static const String addCustomFood = '/food-log/custom-food/new';
   static const String insights = '/insights';
   static const String profile = '/profile';
   static const String editProfile = '/profile/edit';
@@ -35,11 +37,26 @@ abstract final class AppRoutes {
   static const String help = '/profile/help';
   static const String privacy = '/profile/privacy';
 
-  /// Food details opened from Today or the meal diary.
-  static String foodDetails(String id) => '$foodLog/food/$id';
+  static String editCustomFood(String id) => '$foodLog/custom-food/$id';
 
-  /// Food details opened from the Pinoy Food Database.
-  static String databaseFoodDetails(String id) => '$foodDatabase/food/$id';
+  /// Food details opened from Today or the meal diary.
+  static String foodDetails(String id, {String source = 'pinoy'}) =>
+      source == 'pinoy' ? '$foodLog/food/$id' : '$foodLog/food/$id?source=$source';
+
+  /// Food details opened from the Food Database.
+  static String databaseFoodDetails(
+    String id, {
+    String source = 'pinoy',
+    MealType? mealType,
+  }) {
+    final params = <String, String>{
+      if (source != 'pinoy') 'source': source,
+      if (mealType != null) 'meal': mealType.name,
+    };
+    if (params.isEmpty) return '$foodDatabase/food/$id';
+    final query = Uri(queryParameters: params).query;
+    return '$foodDatabase/food/$id?$query';
+  }
 
   /// The database, optionally adding foods to a specific meal ("snack").
   static String foodDatabaseFor(MealType? type) =>
@@ -98,9 +115,23 @@ GoRouter createAppRouter(AuthProvider auth) {
                 builder: (context, state) => const FoodLogScreen(),
                 routes: [
                   GoRoute(
+                    path: 'custom-food/new',
+                    builder: (context, state) => const CustomFoodFormScreen(),
+                  ),
+                  GoRoute(
+                    path: 'custom-food/:id',
+                    builder: (context, state) => CustomFoodFormScreen(
+                      foodId: state.pathParameters['id'],
+                    ),
+                  ),
+                  GoRoute(
                     path: 'food/:id',
                     builder: (context, state) => FoodDetailsScreen(
                       foodId: state.pathParameters['id'] ?? '',
+                      source: state.uri.queryParameters['source'] ?? 'pinoy',
+                      initialMealType: MealType.tryParse(
+                        state.uri.queryParameters['meal'],
+                      ),
                       backLocation: AppRoutes.foodLog,
                     ),
                   ),
@@ -116,6 +147,11 @@ GoRouter createAppRouter(AuthProvider auth) {
                         path: 'food/:id',
                         builder: (context, state) => FoodDetailsScreen(
                           foodId: state.pathParameters['id'] ?? '',
+                          source:
+                              state.uri.queryParameters['source'] ?? 'pinoy',
+                          initialMealType: MealType.tryParse(
+                            state.uri.queryParameters['meal'],
+                          ),
                           backLocation: AppRoutes.foodDatabase,
                         ),
                       ),
