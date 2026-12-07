@@ -1,20 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../core/constants.dart';
 import '../core/formatters.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
-import '../data/mock_data.dart';
 import '../models/insights_data.dart';
+import '../providers/daily_log_provider.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_scaffold.dart';
 import '../widgets/charts/bar_chart.dart';
 import '../widgets/charts/donut_chart.dart';
-import '../widgets/charts/line_chart.dart';
 import '../widgets/section_header.dart';
 import '../widgets/segmented_toggle.dart';
 
-/// "Your nutrition story": calorie bars, weight trend and macro donut.
+/// "Your nutrition story": calorie bars, weight status and macro donut.
 class InsightsScreen extends StatefulWidget {
   const InsightsScreen({super.key});
 
@@ -36,9 +36,11 @@ class _InsightsScreenState extends State<InsightsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final series = MockData.calorieSeries(_period, DateTime.now());
-    final weights = MockData.weightTrend;
-    final weightChange = weights.last - weights.first;
+    final log = context.watch<DailyLogProvider>();
+    final now = DateTime.now();
+    final series = log.calorieSeries(_period, now);
+    final macroSplit = log.macroSplit(_period, now);
+    final hasMacros = macroSplit.any((s) => s.percent > 0);
 
     return ShellPage(
       child: ListView(
@@ -68,7 +70,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text('Calorie intake', style: AppTextStyles.cardTitle),
+                      child:
+                          Text('Calorie intake', style: AppTextStyles.cardTitle),
                     ),
                     Text(series.rangeLabel, style: AppTextStyles.caption),
                   ],
@@ -88,6 +91,13 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     onBarTap: (i) => setState(() => _selectedBar = i),
                   ),
                 ),
+                if (series.average == 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Log meals to see your calorie trend.',
+                    style: AppTextStyles.caption,
+                  ),
+                ],
               ],
             ),
           ),
@@ -104,7 +114,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '${Formatters.decimal(weights.last)} kg',
+                      '—',
                       style: AppTextStyles.bigNumber.copyWith(fontSize: 26),
                     ),
                     const SizedBox(width: 12),
@@ -112,18 +122,18 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 5),
                         child: Text(
-                          '${weightChange <= 0 ? '−' : '+'}${Formatters.decimal(weightChange.abs())} kg this month',
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.success,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          'No weigh-ins logged yet',
+                          style: AppTextStyles.caption,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                SizedBox(height: 70, child: WeightLineChart(values: weights)),
+                const SizedBox(height: 6),
+                Text(
+                  'Track your weight over time once weigh-ins are added.',
+                  style: AppTextStyles.caption,
+                ),
               ],
             ),
           ),
@@ -142,7 +152,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       width: 104,
                       child: DonutChart(
                         segments: [
-                          for (final slice in MockData.macroSplit)
+                          for (final slice in macroSplit)
                             DonutSegment(
                               value: slice.percent.toDouble(),
                               color: _macroColor(slice.label),
@@ -154,7 +164,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     Expanded(
                       child: Column(
                         children: [
-                          for (final slice in MockData.macroSplit)
+                          for (final slice in macroSplit)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 6),
                               child: DonutLegendItem(
@@ -168,6 +178,13 @@ class _InsightsScreenState extends State<InsightsScreen> {
                     ),
                   ],
                 ),
+                if (!hasMacros) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Log meals to see your macro breakdown.',
+                    style: AppTextStyles.caption,
+                  ),
+                ],
               ],
             ),
           ),

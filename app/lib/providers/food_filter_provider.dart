@@ -29,12 +29,14 @@ class FoodFilterProvider extends ChangeNotifier {
       : _diaryDate = Formatters.dateOnly(today ?? DateTime.now());
 
   // Meal diary
+  String? _userId;
   MealType? _mealFilter; // null = "All"
   DateTime _diaryDate;
 
   // Food database
   String _dbQuery = '';
   FoodDbFilter _dbFilter = FoodDbFilter.all;
+  bool _disposed = false;
 
   MealType? get mealFilter => _mealFilter;
   DateTime get diaryDate => _diaryDate;
@@ -44,6 +46,26 @@ class FoodFilterProvider extends ChangeNotifier {
   /// The diary cannot move past today.
   bool get canGoForward =>
       _diaryDate.isBefore(Formatters.dateOnly(DateTime.now()));
+
+  /// Resets filters whenever the signed-in user changes or signs out.
+  void syncUser(String? uid) {
+    if (_userId == uid) return;
+    _userId = uid;
+    final today = Formatters.dateOnly(DateTime.now());
+    final changed = _mealFilter != null ||
+        _diaryDate != today ||
+        _dbQuery.isNotEmpty ||
+        _dbFilter != FoodDbFilter.all;
+    if (!changed) return;
+
+    _mealFilter = null;
+    _diaryDate = today;
+    _dbQuery = '';
+    _dbFilter = FoodDbFilter.all;
+    Future<void>.microtask(() {
+      if (!_disposed) notifyListeners();
+    });
+  }
 
   void setMealFilter(MealType? type) {
     if (type == _mealFilter) return;
@@ -86,4 +108,10 @@ class FoodFilterProvider extends ChangeNotifier {
   List<FoodItem> filterFoods(List<FoodItem> foods) => foods
       .where((f) => f.matches(_dbQuery) && _dbFilter.accepts(f))
       .toList();
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }

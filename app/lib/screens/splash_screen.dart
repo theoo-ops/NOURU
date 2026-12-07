@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../core/constants.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_theme.dart';
+import '../providers/auth_provider.dart';
 import '../router/app_router.dart';
 
 /// Maroon splash with the logo and a curved light bottom section.
@@ -31,7 +33,8 @@ class _SplashScreenState extends State<SplashScreen>
     _controller
       ..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) {
-          context.go(AppRoutes.today);
+          final signedIn = context.read<AuthProvider>().isSignedIn;
+          context.go(signedIn ? AppRoutes.today : AppRoutes.login);
         }
       })
       ..forward();
