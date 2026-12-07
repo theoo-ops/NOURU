@@ -37,10 +37,19 @@ class _DonutPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final total = segments.fold<double>(0, (sum, s) => sum + s.value);
-    if (total <= 0) return;
-
     final rect = (Offset.zero & size).deflate(thickness / 2);
+    final total = segments.fold<double>(0, (sum, s) => sum + s.value);
+    if (total <= 0) {
+      canvas.drawOval(
+        rect,
+        Paint()
+          ..color = AppColors.ringTrack
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = thickness,
+      );
+      return;
+    }
+
     final gap = segments.length > 1 ? 0.05 : 0.0;
     var start = -math.pi / 2;
 

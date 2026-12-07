@@ -18,7 +18,60 @@ abstract final class Validators {
     return null;
   }
 
+  /// Returns an error message when [value] is non-empty and not a number
+  /// between [min] and [max] (inclusive). Empty input is allowed.
+  static String? optionalDoubleInRange(
+    String? value, {
+    required double min,
+    required double max,
+    required String label,
+    required String unit,
+  }) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return null;
+    final number = double.tryParse(text);
+    if (number == null || number.isNaN || number.isInfinite) {
+      return 'Enter a valid number.';
+    }
+    if (number < min || number > max) {
+      return '$label must be between ${min.toStringAsFixed(0)} and ${max.toStringAsFixed(0)} $unit.';
+    }
+    return null;
+  }
+
   /// Trims and lower-cases a search query so matching ignores case and
   /// stray spaces.
   static String normalizeQuery(String raw) => raw.trim().toLowerCase();
+
+  static final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  static String? displayName(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return 'Full name is required.';
+    if (text.length > 60) return 'Name must be 60 characters or less.';
+    return null;
+  }
+
+  static String? email(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return 'Email is required.';
+    if (!_emailPattern.hasMatch(text)) return 'Enter a valid email address.';
+    return null;
+  }
+
+  static String? password(String? value, {bool requireMinLength = true}) {
+    final text = value ?? '';
+    if (text.isEmpty) return 'Password is required.';
+    if (requireMinLength && text.length < 6) {
+      return 'Password must be at least 6 characters.';
+    }
+    return null;
+  }
+
+  static String? confirmPassword(String? value, String password) {
+    final text = value ?? '';
+    if (text.isEmpty) return 'Please confirm your password.';
+    if (text != password) return 'Passwords do not match.';
+    return null;
+  }
 }

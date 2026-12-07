@@ -2,12 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../models/meal_entry.dart';
+import '../providers/auth_provider.dart';
+import '../screens/edit_profile_screen.dart';
 import '../screens/food_database_screen.dart';
 import '../screens/food_details_screen.dart';
 import '../screens/food_log_screen.dart';
+import '../screens/help_screen.dart';
 import '../screens/insights_screen.dart';
+import '../screens/login_screen.dart';
 import '../screens/nutritional_goals_screen.dart';
+import '../screens/privacy_screen.dart';
 import '../screens/profile_screen.dart';
+import '../screens/settings_screen.dart';
 import '../screens/splash_screen.dart';
 import '../screens/today_screen.dart';
 import '../widgets/app_scaffold.dart';
@@ -17,12 +23,17 @@ import '../widgets/empty_state.dart';
 /// Route paths in one place.
 abstract final class AppRoutes {
   static const String splash = '/';
+  static const String login = '/login';
   static const String today = '/today';
   static const String foodLog = '/food-log';
   static const String foodDatabase = '/food-log/database';
   static const String insights = '/insights';
   static const String profile = '/profile';
+  static const String editProfile = '/profile/edit';
   static const String goals = '/profile/goals';
+  static const String settings = '/profile/settings';
+  static const String help = '/profile/help';
+  static const String privacy = '/profile/privacy';
 
   /// Food details opened from Today or the meal diary.
   static String foodDetails(String id) => '$foodLog/food/$id';
@@ -45,13 +56,25 @@ void popOr(BuildContext context, String fallback) {
   }
 }
 
-GoRouter createAppRouter() {
+GoRouter createAppRouter(AuthProvider auth) {
   return GoRouter(
     initialLocation: AppRoutes.splash,
+    refreshListenable: auth,
+    redirect: (context, state) {
+      final loc = state.matchedLocation;
+      if (loc == AppRoutes.splash) return null;
+      if (!auth.isSignedIn && loc != AppRoutes.login) return AppRoutes.login;
+      if (auth.isSignedIn && loc == AppRoutes.login) return AppRoutes.today;
+      return null;
+    },
     routes: [
       GoRoute(
         path: AppRoutes.splash,
         builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.login,
+        builder: (context, state) => const LoginScreen(),
       ),
       // The four tabs. Each branch keeps its own navigation stack, and the
       // sub-screens are nested inside their tab so the bottom bar stays
@@ -117,8 +140,24 @@ GoRouter createAppRouter() {
                 builder: (context, state) => const ProfileScreen(),
                 routes: [
                   GoRoute(
+                    path: 'edit',
+                    builder: (context, state) => const EditProfileScreen(),
+                  ),
+                  GoRoute(
                     path: 'goals',
                     builder: (context, state) => const NutritionalGoalsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'settings',
+                    builder: (context, state) => const SettingsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'help',
+                    builder: (context, state) => const HelpScreen(),
+                  ),
+                  GoRoute(
+                    path: 'privacy',
+                    builder: (context, state) => const PrivacyScreen(),
                   ),
                 ],
               ),

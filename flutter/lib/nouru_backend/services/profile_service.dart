@@ -20,8 +20,8 @@ class ProfileService {
   ProfileService([FirestoreRefs? refs]) : refs = refs ?? FirestoreRefs();
   final FirestoreRefs refs;
 
-  /// Call right after sign-up / sign-in. Creates users/{uid} and
-  /// goals/current if they don't exist yet (safe to call every launch).
+  /// Call right after sign-up / sign-in. Creates users/{uid} if it doesn't
+  /// exist yet (safe to call every launch).
   Future<void> ensureProfile(User user, {String timezone = 'Asia/Manila'}) async {
     final ref = refs.user(user.uid);
     final snap = await ref.get();
@@ -31,27 +31,21 @@ class ProfileService {
         ? user.displayName!.trim()
         : (user.email?.split('@').first ?? 'NOURU user');
 
-    final batch = refs.db.batch()
-      ..set(ref, {
-        'displayName': displayName.length > 60 ? displayName.substring(0, 60) : displayName,
-        'email': user.email,
-        'photoId': null,
-        'birthDate': null,
-        'sex': null,
-        'heightCm': null,
-        'currentWeightKg': null,
-        'activityLevel': 'light',
-        'goalType': 'maintain',
-        'units': 'metric',
-        'timezone': timezone,
-        'reminderSettings': ReminderSettings.defaults.toMap(),
-        'createdAt': FieldValue.serverTimestamp(),
-      })
-      ..set(ref.collection('goals').doc('current'), {
-        ...Goals.defaults.toMap(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    await batch.commit();
+    await ref.set({
+      'displayName': displayName.length > 60 ? displayName.substring(0, 60) : displayName,
+      'email': user.email,
+      'photoId': null,
+      'birthDate': null,
+      'sex': null,
+      'heightCm': null,
+      'currentWeightKg': null,
+      'activityLevel': 'light',
+      'goalType': 'maintain',
+      'units': 'metric',
+      'timezone': timezone,
+      'reminderSettings': ReminderSettings.defaults.toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
   }
 
   Stream<UserProfile?> watchProfile() => refs.user().snapshots().map(

@@ -133,8 +133,8 @@ class _DailyBalanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final remaining = goal.calories - totals.calories;
-    final isOver = remaining < 0;
+    final remaining = goal.isUnset ? 0.0 : goal.calories - totals.calories;
+    final isOver = !goal.isUnset && remaining < 0;
 
     return AppCard(
       child: Column(
@@ -181,9 +181,11 @@ class _DailyBalanceCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          isOver
-                              ? "You've passed today's goal."
-                              : "You're nourishing your day.",
+                          goal.isUnset
+                              ? 'Set your daily goal in Profile.'
+                              : (isOver
+                                  ? "You've passed today's goal."
+                                  : "You're nourishing your day."),
                           style: AppTextStyles.caption.copyWith(
                             color: AppColors.accent,
                           ),

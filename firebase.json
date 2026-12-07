@@ -1,4 +1,17 @@
 {
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "NOURU",
+        "supportEmail": "24-07218@g.batstate-u.edu.ph",
+        "authorizedRedirectUris": [
+          "https://nouru-8f4c2.firebaseapp.com/__/auth/handler",
+          "http://localhost:5050"
+        ]
+      }
+    }
+  },
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"

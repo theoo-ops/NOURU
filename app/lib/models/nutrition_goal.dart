@@ -32,6 +32,15 @@ class NutritionGoal {
     required this.fat,
   });
 
+  static const NutritionGoal zero = NutritionGoal(
+    calories: 0,
+    protein: 0,
+    carbs: 0,
+    fat: 0,
+  );
+
+  bool get isUnset => calories <= 0;
+
   final int calories; // kcal
   final int protein; // g
   final int carbs; // g

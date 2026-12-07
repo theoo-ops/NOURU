@@ -36,10 +36,10 @@ class _NutritionalGoalsScreenState extends State<NutritionalGoalsScreen> {
     super.initState();
     // Start the draft from the saved goals.
     final saved = context.read<GoalsProvider>().goal;
-    _calories = saved.calories;
-    _protein = TextEditingController(text: '${saved.protein}');
-    _carbs = TextEditingController(text: '${saved.carbs}');
-    _fat = TextEditingController(text: '${saved.fat}');
+    _calories = saved.isUnset ? 0 : saved.calories;
+    _protein = TextEditingController(text: saved.isUnset ? '' : '${saved.protein}');
+    _carbs = TextEditingController(text: saved.isUnset ? '' : '${saved.carbs}');
+    _fat = TextEditingController(text: saved.isUnset ? '' : '${saved.fat}');
   }
 
   @override
@@ -82,7 +82,11 @@ class _NutritionalGoalsScreenState extends State<NutritionalGoalsScreen> {
 
   void _changeCalories(int delta) {
     setState(() {
-      _calories = (_calories + delta).clamp(GoalLimits.caloriesMin, GoalLimits.caloriesMax);
+      if (_calories == 0 && delta > 0) {
+        _calories = GoalLimits.caloriesMin;
+      } else {
+        _calories = (_calories + delta).clamp(GoalLimits.caloriesMin, GoalLimits.caloriesMax);
+      }
     });
   }
 
@@ -161,7 +165,7 @@ class _NutritionalGoalsScreenState extends State<NutritionalGoalsScreen> {
                                 controller: _protein,
                                 eaten: eaten.protein,
                                 kcalPerGram: NutritionGoal.kcalPerGramProtein,
-                                error: _proteinError,
+                                error: _protein.text.isEmpty ? null : _proteinError,
                               ),
                               const SizedBox(height: 20),
                               _macroRow(
@@ -170,7 +174,7 @@ class _NutritionalGoalsScreenState extends State<NutritionalGoalsScreen> {
                                 controller: _carbs,
                                 eaten: eaten.carbs,
                                 kcalPerGram: NutritionGoal.kcalPerGramCarbs,
-                                error: _carbsError,
+                                error: _carbs.text.isEmpty ? null : _carbsError,
                               ),
                               const SizedBox(height: 20),
                               _macroRow(
@@ -179,7 +183,7 @@ class _NutritionalGoalsScreenState extends State<NutritionalGoalsScreen> {
                                 controller: _fat,
                                 eaten: eaten.fat,
                                 kcalPerGram: NutritionGoal.kcalPerGramFat,
-                                error: _fatError,
+                                error: _fat.text.isEmpty ? null : _fatError,
                               ),
                             ],
                           ),
