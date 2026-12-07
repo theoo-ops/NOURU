@@ -1,0 +1,27 @@
+name: nouru_app
+description: "NOURU – Nutrition Organized for You. Frontend prototype (mock data only, no backend)."
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.8.0 <4.0.0"
+  flutter: ">=3.32.0"
+
+# Frontend only: navigation, light state management and the Inter font.
+# Lower bounds only, so pub picks the newest versions that work with your SDK.
+dependencies:
+  flutter:
+    sdk: flutter
+  go_router: ">=14.2.0"
+  provider: ">=6.1.2"
+  google_fonts: ">=6.2.1"
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ">=5.0.0"
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
