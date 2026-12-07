@@ -39,6 +39,54 @@ abstract final class Validators {
     return null;
   }
 
+  /// Returns an error message when [value] is empty or not a number between
+  /// [min] and [max] (inclusive).
+  static String? requiredDoubleInRange(
+    String? value, {
+    required double min,
+    required double max,
+    required String label,
+    required String unit,
+  }) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return '$label is required.';
+    final number = double.tryParse(text);
+    if (number == null || number.isNaN || number.isInfinite) {
+      return 'Enter a valid number.';
+    }
+    if (number < min || number > max) {
+      return '$label must be between ${min.toStringAsFixed(0)} and ${max.toStringAsFixed(0)} $unit.';
+    }
+    return null;
+  }
+
+  /// Validates required text length (trimmed).
+  static String? requiredText(
+    String? value, {
+    required String label,
+    int maxLength = 120,
+  }) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return '$label is required.';
+    if (text.length > maxLength) {
+      return '$label must be $maxLength characters or less.';
+    }
+    return null;
+  }
+
+  /// Validates optional text max length (trimmed).
+  static String? optionalText(
+    String? value, {
+    required String label,
+    required int maxLength,
+  }) {
+    final text = value?.trim() ?? '';
+    if (text.length > maxLength) {
+      return '$label must be $maxLength characters or less.';
+    }
+    return null;
+  }
+
   /// Trims and lower-cases a search query so matching ignores case and
   /// stray spaces.
   static String normalizeQuery(String raw) => raw.trim().toLowerCase();

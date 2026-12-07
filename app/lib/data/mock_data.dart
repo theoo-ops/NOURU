@@ -13,7 +13,7 @@ abstract final class MockData {
   // ---------------------------------------------------------------------------
 
   static const FoodItem chickenAdoboWithRice = FoodItem(
-    id: 'chicken-adobo-rice',
+    id: 'chicken-adobo-with-rice',
     name: 'Chicken adobo with rice',
     category: 'Filipino favorites',
     description: 'A comforting classic, made for balance.',
@@ -61,7 +61,7 @@ abstract final class MockData {
   );
 
   static const FoodItem chickenTinola = FoodItem(
-    id: 'chicken-tinola',
+    id: 'tinola',
     name: 'Chicken tinola',
     category: 'Soups & stews',
     description: 'A light ginger broth with chicken and greens.',
@@ -119,9 +119,28 @@ abstract final class MockData {
   /// Every food that can open Food details.
   static const List<FoodItem> allFoods = [...pinoyFoods, chickenAdoboWithRice];
 
+  static const Map<String, String> _assetByFoodId = {
+    'chicken-adobo-with-rice': AppAssets.chickenAdoboRice,
+    'chicken-adobo-rice': AppAssets.chickenAdoboRice,
+    'chicken-adobo': AppAssets.chickenAdobo,
+    'sinigang-na-baboy': AppAssets.sinigangNaBaboy,
+    'tinola': AppAssets.chickenTinola,
+    'chicken-tinola': AppAssets.chickenTinola,
+    'pancit-bihon': AppAssets.pancitBihon,
+    'tortang-talong': AppAssets.tortangTalong,
+  };
+
+  /// Returns a bundled Figma asset path for known Pinoy dishes, or '' if none.
+  static String imageAssetFor(String id) => _assetByFoodId[id] ?? '';
+
   static FoodItem? foodById(String id) {
+    final canonical = switch (id) {
+      'chicken-adobo-rice' => 'chicken-adobo-with-rice',
+      'chicken-tinola' => 'tinola',
+      _ => id,
+    };
     for (final food in allFoods) {
-      if (food.id == id) return food;
+      if (food.id == canonical) return food;
     }
     return null;
   }

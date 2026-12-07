@@ -6,15 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nouru_app/core/formatters.dart';
 import 'package:nouru_app/core/validators.dart';
 import 'package:nouru_app/data/mock_data.dart';
+import 'package:nouru_app/models/food_item.dart';
 import 'package:nouru_app/models/insights_data.dart';
 import 'package:nouru_app/models/meal_entry.dart';
 import 'package:nouru_app/models/nutrition_goal.dart';
 import 'package:nouru_app/providers/auth_provider.dart';
 import 'package:nouru_app/providers/daily_log_provider.dart';
+import 'package:nouru_app/providers/food_catalog_provider.dart';
 import 'package:nouru_app/providers/food_filter_provider.dart';
 import 'package:nouru_app/providers/goals_provider.dart';
 import 'package:nouru_app/providers/hydration_provider.dart';
 import 'package:nouru_app/providers/profile_provider.dart';
+import 'package:nouru_backend/nouru_backend/nouru_backend.dart' as backend;
 
 void main() {
   group('Validators.intInRange', () {
@@ -300,6 +303,149 @@ void main() {
       expect(profiles.profile, isNull);
       profiles.syncUser(null);
       expect(profiles.profile, isNull);
+    });
+  });
+
+  group('Stage 2: DailyLogProvider date-keyed logging, edit & delete', () {
+    test('logs to a past date without polluting today, supports edit, delete & restore', () async {
+      final log = DailyLogProvider();
+      log.syncUser('user-a');
+
+      final today = Formatters.dateOnly(DateTime.now());
+      final yesterday = DateTime(today.year, today.month, today.day - 1);
+
+      final added = await log.addFoodAsync(
+        MockData.chickenAdobo,
+        type: MealType.lunch,
+        date: yesterday,
+        servings: 1.5,
+      );
+      expect(added, isNotNull);
+      expect(log.entriesOn(today), isEmpty);
+      expect(log.entriesOn(yesterday).length, 1);
+      expect(log.totalsOn(yesterday).calories, 480);
+
+      // Edit servings and move to dinner today.
+      final updated = await log.updateEntry(
+        added!,
+        type: MealType.dinner,
+        date: today,
+        servings: 2,
+      );
+      expect(updated, isTrue);
+      expect(log.entriesOn(yesterday), isEmpty);
+      final moved = log.entriesOn(today, type: MealType.dinner).single;
+      expect(moved.servings, 2);
+      expect(log.todayTotals.calories, 640);
+
+      // Delete and undo via restoreEntry.
+      expect(await log.deleteEntry(moved), isTrue);
+      expect(log.entriesOn(today), isEmpty);
+      expect(await log.restoreEntry(moved), isTrue);
+      expect(log.entriesOn(today, type: MealType.dinner).length, 1);
+      expect(log.todayTotals.calories, 640);
+    });
+  });
+
+  group('Stage 2: FoodCatalogProvider custom foods & favorites', () {
+    test('creates, updates, filters, favorites, and deletes custom foods', () async {
+      final catalog = FoodCatalogProvider();
+      catalog.syncUser('user-a');
+
+      final created = await catalog.createCustomFood(
+        const backend.CustomFood(
+          name: 'Homemade Champorado',
+          category: 'Breakfast',
+          servingLabel: '1 bowl',
+          servingGrams: 250,
+          nutrientsPerServing: backend.Nutrients(
+            calories: 320,
+            protein: 8,
+            carbs: 60,
+            fat: 5,
+          ),
+        ),
+      );
+      expect(created, isNotNull);
+      expect(catalog.visibleCustomFoods.length, 1);
+
+      final item = catalog.visibleCustomFoods.single;
+      expect(item.isCustom, isTrue);
+      expect(await catalog.toggleFavorite(item), isTrue);
+      expect(catalog.isFavorite(item.id), isTrue);
+      expect(catalog.visibleFavorites.single.id, item.id);
+
+      expect(
+        await catalog.updateCustomFood(
+          created!.id!,
+          created.copyWith(name: 'Tuya Champorado'),
+        ),
+        isTrue,
+      );
+      expect(catalog.visibleCustomFoods.single.name, 'Tuya Champorado');
+
+      expect(await catalog.deleteCustomFood(created.id!), isTrue);
+      expect(catalog.visibleCustomFoods, isEmpty);
+    });
+
+    test('FoodItem scales nutrients across serving options', () {
+      const food = FoodItem(
+        id: 'rice',
+        name: 'Steamed Rice',
+        category: 'Rice',
+        description: '',
+        servingLabel: '1 cup',
+        servingGrams: 150,
+        calories: 200,
+        protein: 4,
+        carbs: 44,
+        fat: 0,
+        ingredients: '',
+        imagePath: '',
+        servingOptions: [
+          FoodServingOption(label: '1 cup', grams: 150),
+          FoodServingOption(label: '1/2 cup', grams: 75),
+        ],
+      );
+      expect(food.scaleFactorFor(food.servingOptions[1], 1), 0.5);
+      expect(food.scaleFactorFor(food.servingOptions[1], 2), 1.0);
+    });
+  });
+
+  group('Stage 2: Custom food validators', () {
+    test('requiredDoubleInRange and requiredText enforce bounds', () {
+      expect(
+        Validators.requiredDoubleInRange(
+          '',
+          min: 0,
+          max: 10000,
+          label: 'Calories',
+          unit: 'kcal',
+        ),
+        'Calories is required.',
+      );
+      expect(
+        Validators.requiredDoubleInRange(
+          '-1',
+          min: 0,
+          max: 10000,
+          label: 'Calories',
+          unit: 'kcal',
+        ),
+        isNotNull,
+      );
+      expect(
+        Validators.requiredDoubleInRange(
+          '420.5',
+          min: 0,
+          max: 10000,
+          label: 'Calories',
+          unit: 'kcal',
+        ),
+        isNull,
+      );
+      expect(Validators.requiredText('  ', label: 'Food name'), isNotNull);
+      expect(Validators.requiredText('Adobo', label: 'Food name'), isNull);
     });
   });
 }

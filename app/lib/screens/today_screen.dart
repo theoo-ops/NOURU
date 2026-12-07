@@ -76,7 +76,12 @@ class TodayScreen extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: MealSummaryTile(
                   entry: meal,
-                  onTap: () => context.go(AppRoutes.foodDetails(meal.food.id)),
+                  onTap: () => context.go(
+                    AppRoutes.foodDetails(
+                      meal.foodRefId ?? meal.food.id,
+                      source: meal.effectiveSource,
+                    ),
+                  ),
                 ),
               ),
         ],

@@ -9,10 +9,26 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../config.dart';
 import '../logic/search_text.dart';
 import '../logic/usda_normalizer.dart';
+import '../models/custom_food.dart';
 import '../models/food.dart';
 import '../models/nutrients.dart';
 import 'firestore_refs.dart';
 import 'usda_client.dart';
+
+/// Categories used in `tools/data/pinoyFoods.ts` and `foods/{id}.category`.
+const List<String> pinoyFoodCategories = [
+  'Ulam',
+  'Rice meal',
+  'Soup',
+  'Noodles',
+  'Silog',
+  'Breakfast',
+  'Merienda',
+  'Vegetables',
+  'Rice',
+  'Snack',
+  'Dessert',
+];
 
 enum SearchScope { all, pinoy, usda }
 
@@ -63,9 +79,11 @@ class FoodSearchService {
   final UsdaClient usda;
 
   /// [query] may be empty only with [SearchScope.pinoy] (= the Popular tab).
+  /// Optional [category] filters Pinoy catalog results (exact match on `foods.category`).
   Future<SearchPage> search(
     String query, {
     SearchScope scope = SearchScope.all,
+    String? category,
     int pageSize = 20,
     SearchCursor? cursor,
     bool includeBranded = false,
@@ -85,7 +103,7 @@ class FoodSearchService {
 
     // Phase 1: Pinoy catalog.
     if (!usdaPhase) {
-      final res = await _searchPinoy(q, size, cursor);
+      final res = await _searchPinoy(q, category, size, cursor);
       items.addAll(res.items);
       if (res.next != null) {
         next = res.next;
@@ -116,18 +134,30 @@ class FoodSearchService {
 
   Future<({List<FoodSearchItem> items, SearchCursor? next})> _searchPinoy(
     String q,
+    String? category,
     int limit,
     SearchCursor? cursor,
   ) async {
     Query<Map<String, dynamic>> query = refs.foods();
-    if (q.isNotEmpty) query = query.where('searchKeywords', arrayContains: q);
+    final filterCategoryClientSide = q.isNotEmpty && category != null;
+    if (q.isNotEmpty) {
+      query = query.where('searchKeywords', arrayContains: q);
+    } else if (category != null) {
+      query = query.where('category', isEqualTo: category);
+    }
     query = query.orderBy('popularity', descending: true).orderBy(FieldPath.documentId, descending: true);
     if (cursor != null && !cursor.isUsda) query = query.startAfter([cursor.popularity, cursor.docId]);
 
-    final snap = await query.limit(limit + 1).get();
-    final docs = snap.docs.take(limit).toList();
+    // When filtering a keyword query by category client-side, fetch up to 50
+    // (the entire Pinoy catalog is ~57 dishes) so matches aren't missed.
+    final fetchLimit = filterCategoryClientSide ? 50 : limit + 1;
+    final snap = await query.limit(fetchLimit).get();
+    final matchedDocs = filterCategoryClientSide
+        ? snap.docs.where((d) => d.data()['category'] == category).toList()
+        : snap.docs;
+    final docs = matchedDocs.take(limit).toList();
     final items = docs.map((d) => pinoyToFood(d.id, d.data()).toSearchItem()).toList();
-    final more = snap.docs.length > limit && docs.isNotEmpty;
+    final more = !filterCategoryClientSide && snap.docs.length > limit && docs.isNotEmpty;
     return (
       items: items,
       next: more ? SearchCursor._pinoy((docs.last.data()['popularity'] as num?) ?? 0, docs.last.id) : null,
@@ -184,7 +214,9 @@ class FoodSearchService {
           rethrow;
         }
       case FoodSource.custom:
-        throw ArgumentError('Custom foods have no details to look up');
+        final snap = await refs.customFoods().doc(refId).get();
+        if (!snap.exists || snap.data() == null) throw FoodNotFoundException();
+        return FoodDetails(CustomFood.fromMap(snap.id, snap.data()!).toNormalizedFood(), const []);
     }
   }
 }

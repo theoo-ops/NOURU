@@ -1,78 +1,66 @@
-# NOURU app — frontend prototype
+# NOURU app
 
 **N**utrition **O**rganized for **You** · *Fuel Your Day, The Healthy Way!*
 
-A Flutter UI prototype built from the Figma screens. It runs entirely on
-**local mock data**: no backend, no Firebase, no network calls. The Firebase
-data layer lives separately in [`../flutter`](../flutter) and is **not** used
-here yet.
+Flutter client for NOURU, connected to Firebase Auth + Cloud Firestore (`nouru-8f4c2`) via the shared [`../flutter`](../flutter) (`nouru_backend`) package.
 
-## Run it
+## Implemented modules
 
-This folder contains `lib/`, `test/`, `assets/` and `pubspec.yaml`, but not the
-platform folders (`android/`, `ios/`, …). Generate them once:
+- **Stage 1 — Auth & User Profile:** Email/Password + Google Sign-In, per-user profile (`users/{uid}`), default & editable nutritional goals (`users/{uid}/goals/current`), settings, privacy & account deletion.
+- **Stage 2 — Food Database & Meal Logging:**
+  - Live Pinoy Food Database (`foods/`) with debounced keyword search, category & nutrition filters, and pagination.
+  - User custom foods (`users/{uid}/customFoods/`) with full create/edit/delete.
+  - Persisted favorites (`users/{uid}/favorites/`) and recent foods (`users/{uid}/recentFoods/`).
+  - Date-keyed meal logging (`users/{uid}/foodLogs/`) with serving-size selection, 0.25-step quantity stepper, meal category (Breakfast/Lunch/Dinner/Snack), date picker, edit sheet, swipe-to-delete with Undo, and automatic `dailySummaries/{YYYY-MM-DD}` recomputation for Stage 3.
 
-```bash
+## First-time platform setup
+
+`app/` tracks `lib/`, `test/`, `assets/` and `pubspec.yaml`, without generated platform scaffolding (`web/`, `android/`, `ios/`). Generate them once:
+
+```powershell
 cd app
-flutter create --project-name nouru_app --org com.nouru --platforms android,ios .
+flutter create --project-name nouru_app --org com.nouru --platforms web,android .
 flutter pub get
-flutter run
 ```
 
-`flutter create .` keeps the existing files and only adds what is missing.
-Add `web` to `--platforms` if you want to try it in Chrome.
+## Run locally against the Firebase Emulators (safe — never touches prod)
 
-Checks:
+Terminal 1 (from repo root):
 
-```bash
-flutter analyze
-flutter test
+```powershell
+firebase emulators:start
 ```
 
-> The Inter font is loaded by `google_fonts` on first launch (needs internet
-> once; it falls back to the system font offline). To bundle it instead, add
-> the Inter `.ttf` files under `assets/google_fonts/`.
+Terminal 2 (seed the 57 Pinoy dishes into the emulator):
 
-## Images to export from Figma
-
-Put these in `assets/images/` (exact names). Until then, each spot shows a
-soft placeholder, so the app still runs.
-
-| File | Used on |
-|---|---|
-| `nouru_logo.png` | Splash (transparent background, white logo) |
-| `chicken_adobo_rice.jpg` | Food details, Today, Food log |
-| `chicken_adobo.jpg` | Pinoy Food Database |
-| `sinigang_na_baboy.jpg` | Pinoy Food Database |
-| `chicken_tinola.jpg` | Food log, Pinoy Food Database |
-| `pancit_bihon.jpg` | Pinoy Food Database |
-| `tortang_talong.jpg` | Today, Food log, Pinoy Food Database |
-
-Square images around 600 × 600 px work well for the thumbnails and the large photo.
-
-## Structure
-
-```
-lib/
-  main.dart                 Providers + runApp
-  app.dart                  MaterialApp.router + theme
-  core/                     colours, theme/text styles, constants, validators, formatters
-  models/                   FoodItem, MealEntry, NutritionGoal, UserProfile, insights data
-  data/mock_data.dart       All mock foods, meals, goals, profile and chart data
-  providers/                DailyLog, Hydration, Goals, FoodFilter (ChangeNotifier)
-  router/app_router.dart    GoRouter with a StatefulShellRoute for the 4 tabs
-  screens/                  The 8 screens
-  widgets/                  Reusable components and CustomPaint charts
+```powershell
+cd tools
+npm install
+npm run seed:emulator
 ```
 
-To change colours, edit `lib/core/theme/app_colors.dart`; for fonts and text
-sizes, edit `lib/core/theme/app_theme.dart`.
+Terminal 3 (launch the Flutter app pointed at the emulators):
 
-## What is mocked
+```powershell
+cd app
+flutter run -d chrome --dart-define=USE_EMULATORS=true
+```
 
-- **Data:** every food, meal, goal, profile and chart value is a Dart constant in `mock_data.dart`. Changes last only until the app restarts.
-- **Today's totals** start at the design's numbers (1,240 kcal; 72/154/38 g). Foods you add are added on top of these.
-- **Macros** for dishes other than Chicken adobo with rice are rough estimates.
-- **Scan meal, Create recipe, Edit profile, Settings, Help, Privacy, notifications:** these show a placeholder dialog, sheet or SnackBar.
-- **Login / accounts:** not included.
-- **Insights:** the Month and Year values are made up. The weight trend always shows the last 30 days.
+## Build & deploy a Firebase Hosting preview channel
+
+```powershell
+cd app
+flutter build web --release
+cd ..
+firebase hosting:channel:deploy food-db --expires 14d --project prod
+```
+
+> Remember to add the generated `nouru-8f4c2--food-db-<hash>.web.app` domain under **Firebase Console → Authentication → Settings → Authorized domains** for Google Sign-In popups.
+
+## Checks & tests
+
+```powershell
+cd tools; npm run typecheck; npm test; npm run test:rules
+cd flutter; flutter analyze; flutter test
+cd app; flutter analyze; flutter test
+```

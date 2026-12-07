@@ -84,6 +84,16 @@ class FoodFilterProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Jumps directly to [date] (clamped so it never passes today).
+  void setDiaryDate(DateTime date) {
+    final today = Formatters.dateOnly(DateTime.now());
+    final candidate = Formatters.dateOnly(date);
+    final next = candidate.isAfter(today) ? today : candidate;
+    if (next == _diaryDate) return;
+    _diaryDate = next;
+    notifyListeners();
+  }
+
   /// Resets the diary to today with the "All" chip.
   void showToday() {
     _diaryDate = Formatters.dateOnly(DateTime.now());

@@ -14,11 +14,13 @@ class FoodListTile extends StatelessWidget {
     required this.food,
     this.onTap,
     this.onAdd,
+    this.onEdit,
   });
 
   final FoodItem food;
   final VoidCallback? onTap;
   final VoidCallback? onAdd;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -49,8 +51,15 @@ class FoodListTile extends StatelessWidget {
               ],
             ),
           ),
+          if (onEdit != null)
+            IconButton(
+              tooltip: 'Edit ${food.name}',
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined, size: 20),
+              color: AppColors.textSecondary,
+            ),
           IconButton(
-            tooltip: 'Add ${food.name} to today',
+            tooltip: 'Add ${food.name} to log',
             onPressed: onAdd,
             icon: const Icon(Icons.add_rounded),
             color: AppColors.accent,
