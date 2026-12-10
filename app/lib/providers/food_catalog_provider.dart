@@ -51,8 +51,10 @@ class FoodCatalogProvider extends ChangeNotifier {
   bool _isLoadingMore = false;
   String? _catalogError;
   String? _actionError;
-  int _catalogRequestId = 0;
-  int _localCustomId = 0;
+int _catalogRequestId = 0;
+int _recentRequestId = 0;
+int _userGeneration = 0;
+int _localCustomId = 0;
   bool _disposed = false;
 
   FoodDbTab get activeTab => _activeTab;
@@ -118,67 +120,105 @@ class FoodCatalogProvider extends ChangeNotifier {
         .toList();
   }
 
-  void syncUser(String? uid) {
-    if (_userId == uid) return;
-    _userId = uid;
-    _customSub?.cancel();
-    _customSub = null;
-    _favoritesSub?.cancel();
-    _favoritesSub = null;
-    _searchDebounce?.cancel();
+void syncUser(String? uid) {
+  if (_disposed || _userId == uid) return;
 
-    _customFoods.clear();
-    _favorites.clear();
-    _recentFoods.clear();
-    _detailsCache.clear();
-    _catalogError = null;
-    _actionError = null;
-    _nextCursor = null;
+  _catalogRequestId++;
+  _recentRequestId++;
+  final generation = ++_userGeneration;
 
-    if (!useFirestore) {
-      _catalogItems
-        ..clear()
-        ..addAll(MockData.pinoyFoods);
-      _notifyAsync();
-      return;
-    }
+  _userId = uid;
+  _isLoadingCatalog = false;
+  _isLoadingMore = false;
 
-    _catalogItems.clear();
-    if (uid == null) {
-      _notifyAsync();
-      return;
-    }
+  _customSub?.cancel();
+  _customSub = null;
 
-    _customSub = backend.CustomFoodService().watchCustomFoods().listen(
-      (foods) {
-        if (_disposed || _userId != uid) return;
-        _customFoods
-          ..clear()
-          ..addAll(foods);
-        for (final f in foods) {
-          if (f.id != null) {
-            _detailsCache['custom:${f.id}'] = fromCustomFood(f);
-          }
-        }
-        notifyListeners();
-      },
-      onError: (Object e) => debugPrint('customFoods stream error: $e'),
-    );
+  _favoritesSub?.cancel();
+  _favoritesSub = null;
 
-    _favoritesSub = backend.FavoritesService().watchFavorites().listen(
-      (favs) {
-        if (_disposed || _userId != uid) return;
-        _favorites
-          ..clear()
-          ..addAll(favs);
-        notifyListeners();
-      },
-      onError: (Object e) => debugPrint('favorites stream error: $e'),
-    );
+  _searchDebounce?.cancel();
 
-    unawaited(loadCatalog(reset: true));
-    unawaited(refreshRecents());
+  _customFoods.clear();
+  _favorites.clear();
+  _recentFoods.clear();
+  _detailsCache.clear();
+
+  _catalogError = null;
+  _actionError = null;
+  _nextCursor = null;
+
+  if (!useFirestore) {
+    _catalogItems
+      ..clear()
+      ..addAll(MockData.pinoyFoods);
+
+    _notifyAsync();
+    return;
   }
+
+  _catalogItems.clear();
+
+  if (uid == null) {
+    _notifyAsync();
+    return;
+  }
+
+  _customSub = backend.CustomFoodService().watchCustomFoods().listen(
+    (foods) {
+      if (_disposed ||
+          _userId != uid ||
+          generation != _userGeneration) {
+        return;
+      }
+
+      _customFoods
+        ..clear()
+        ..addAll(foods);
+
+      for (final food in foods) {
+        if (food.id != null) {
+          _detailsCache['custom:${food.id}'] = fromCustomFood(food);
+        }
+      }
+
+      notifyListeners();
+    },
+    onError: (Object error) {
+      if (!_disposed &&
+          _userId == uid &&
+          generation == _userGeneration) {
+        debugPrint('customFoods stream error: $error');
+      }
+    },
+  );
+
+  _favoritesSub = backend.FavoritesService().watchFavorites().listen(
+    (favs) {
+      if (_disposed ||
+          _userId != uid ||
+          generation != _userGeneration) {
+        return;
+      }
+
+      _favorites
+        ..clear()
+        ..addAll(favs);
+
+      notifyListeners();
+    },
+    onError: (Object error) {
+      if (!_disposed &&
+          _userId == uid &&
+          generation == _userGeneration) {
+        debugPrint('favorites stream error: $error');
+      }
+    },
+  );
+
+  unawaited(loadCatalog(reset: true));
+  unawaited(refreshRecents());
+}
 
   void setActiveTab(FoodDbTab tab) {
     if (_activeTab == tab) return;
@@ -201,8 +241,15 @@ class FoodCatalogProvider extends ChangeNotifier {
       // Wait for 2nd character before hitting Firestore keywords index.
       return;
     }
+    final generation = _userGeneration;
+    final uid = _userId;
+
     _searchDebounce = Timer(const Duration(milliseconds: 280), () {
-      if (!_disposed) unawaited(loadCatalog(reset: true));
+      if (!_disposed &&
+          generation == _userGeneration &&
+          uid == _userId) {
+        unawaited(loadCatalog(reset: true));
+      }
     });
   }
 
@@ -277,41 +324,62 @@ class FoodCatalogProvider extends ChangeNotifier {
 
   Future<void> loadMoreCatalog() => loadCatalog(reset: false);
 
-  Future<void> refreshRecents() async {
-    if (!useFirestore || _userId == null) return;
-    try {
-      final rows = await backend.FoodLogService().recentFoods(limit: 20);
-      if (_disposed) return;
-      _recentFoods
-        ..clear()
-        ..addAll(
-          rows.map(
-            (r) => FoodItem(
-              id: r.refId,
-              source: r.source.name,
-              name: r.name,
-              category: r.source == backend.FoodSource.custom ? 'Custom' : 'Recent',
-              description: '',
-              servingLabel: r.servingUnit.isEmpty ? '1 serving' : r.servingUnit,
-              servingGrams: 0,
-              calories: r.perUnit.calories.round(),
-              protein: r.perUnit.protein.round(),
-              carbs: r.perUnit.carbs.round(),
-              fat: r.perUnit.fat.round(),
-              fiber: r.perUnit.fiber,
-              sugar: r.perUnit.sugar,
-              sodium: r.perUnit.sodium,
-              ingredients: '',
-              imagePath: MockData.imageAssetFor(r.refId),
-            ),
-          ),
-        );
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Recent foods load error: $e');
-    }
-  }
+ Future<void> refreshRecents() async {
+   final uid = _userId;
 
+   if (!useFirestore || uid == null || _disposed) return;
+
+   final generation = _userGeneration;
+   final requestId = ++_recentRequestId;
+
+   try {
+     final rows = await backend.FoodLogService().recentFoods(limit: 20);
+
+     if (_disposed ||
+         _userId != uid ||
+         generation != _userGeneration ||
+         requestId != _recentRequestId) {
+       return;
+     }
+
+     _recentFoods
+       ..clear()
+       ..addAll(
+         rows.map(
+           (r) => FoodItem(
+             id: r.refId,
+             source: r.source.name,
+             name: r.name,
+             category: r.source == backend.FoodSource.custom
+                 ? 'Custom'
+                 : 'Recent',
+             description: '',
+             servingLabel:
+                 r.servingUnit.isEmpty ? '1 serving' : r.servingUnit,
+             servingGrams: 0,
+             calories: r.perUnit.calories.round(),
+             protein: r.perUnit.protein.round(),
+             carbs: r.perUnit.carbs.round(),
+             fat: r.perUnit.fat.round(),
+             fiber: r.perUnit.fiber,
+             sugar: r.perUnit.sugar,
+             sodium: r.perUnit.sodium,
+             ingredients: '',
+             imagePath: MockData.imageAssetFor(r.refId),
+           ),
+         ),
+       );
+
+     notifyListeners();
+   } catch (error) {
+     if (!_disposed &&
+         _userId == uid &&
+         generation == _userGeneration &&
+         requestId == _recentRequestId) {
+       debugPrint('Recent foods load error: $error');
+     }
+   }
+ }
   /// Synchronously returns a cached or local match if available (instant paint).
   FoodItem? peekFood(String id, {String source = 'pinoy'}) {
     final cached = _detailsCache['$source:$id'];
@@ -331,47 +399,71 @@ class FoodCatalogProvider extends ChangeNotifier {
   }
 
   /// Loads full food details (with serving sizes & ingredients) from Firestore.
-  Future<FoodItem?> loadFoodDetails(String id, {String source = 'pinoy'}) async {
+  Future<FoodItem?> loadFoodDetails(
+    String id, {
+    String source = 'pinoy',
+  }) async {
     if (!useFirestore) {
       return peekFood(id, source: source);
     }
 
+    final uid = _userId;
+    final generation = _userGeneration;
+
     final key = '$source:$id';
-    if (_detailsCache.containsKey(key)) return _detailsCache[key];
+
+    if (_detailsCache.containsKey(key)) {
+      return _detailsCache[key];
+    }
 
     final service = backend.FoodSearchService();
     final primary = backend.foodSourceFrom(source);
+
+    bool isCurrent() {
+      return !_disposed &&
+          _userId == uid &&
+          _userGeneration == generation;
+    }
+
     try {
       final details = await service.getFoodDetails(primary, id);
+
+      if (!isCurrent()) return null;
+
       final item = fromNormalizedFood(details.food);
       _detailsCache['${item.source}:${item.id}'] = item;
+
       return item;
     } on backend.FoodNotFoundException {
-      // Fallback: if deep-linked without explicit ?source=custom, try customFoods.
+      if (!isCurrent()) return null;
+
       if (primary != backend.FoodSource.custom) {
         try {
-          final custom = await service.getFoodDetails(backend.FoodSource.custom, id);
+          final custom = await service.getFoodDetails(
+            backend.FoodSource.custom,
+            id,
+          );
+
+          if (!isCurrent()) return null;
+
           final item = fromNormalizedFood(custom.food);
           _detailsCache['custom:${item.id}'] = item;
+
           return item;
         } on backend.FoodNotFoundException {
+          if (!isCurrent()) return null;
           return MockData.foodById(id);
         }
       }
+
       return null;
-    } catch (e) {
-      debugPrint('loadFoodDetails error ($source:$id): $e');
+    } catch (error) {
+      if (!isCurrent()) return null;
+
+      debugPrint('loadFoodDetails error ($source:$id): $error');
       return peekFood(id, source: source);
     }
   }
-
-  backend.CustomFood? customFoodById(String id) {
-    for (final f in _customFoods) {
-      if (f.id == id) return f;
-    }
-    return null;
-  }
-
   Future<backend.CustomFood?> createCustomFood(backend.CustomFood food) async {
     _actionError = null;
     if (!useFirestore) {
@@ -592,12 +684,17 @@ class FoodCatalogProvider extends ChangeNotifier {
     });
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
-    _searchDebounce?.cancel();
-    _customSub?.cancel();
-    _favoritesSub?.cancel();
-    super.dispose();
-  }
+@override
+void dispose() {
+  _disposed = true;
+
+  _userGeneration++;
+  _catalogRequestId++;
+  _recentRequestId++;
+
+  _searchDebounce?.cancel();
+  _customSub?.cancel();
+  _favoritesSub?.cancel();
+
+  super.dispose();
 }

@@ -84,7 +84,9 @@ class MacroProgressBar extends StatelessWidget {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
-            '${Formatters.number(current)} / ${Formatters.number(goal)} $unit',
+            goal <= 0
+                ? '${Formatters.number(current)} $unit'
+                : '${Formatters.number(current)} / ${Formatters.number(goal)} $unit',
             style: AppTextStyles.caption.copyWith(
               color: AppColors.textPrimary,
               fontWeight: FontWeight.w600,

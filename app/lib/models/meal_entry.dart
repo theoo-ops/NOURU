@@ -1,6 +1,8 @@
+
 import '../core/formatters.dart';
 import 'food_item.dart';
 import 'nutrition_goal.dart';
+import 'package:nouru_backend/nouru_backend/nouru_backend.dart' as backend;
 
 enum MealType {
   breakfast('Breakfast'),
@@ -42,6 +44,7 @@ class MealEntry {
     this.servingUnit,
     this.source,
     this.foodRefId,
+    this.nutrientsSnapshot,
   });
 
   final String id;
@@ -50,40 +53,61 @@ class MealEntry {
   final DateTime loggedAt;
   final double servings;
 
-  /// Local calendar date (`YYYY-MM-DD`) this entry belongs to.
-  /// Prefer [calendarDate] for grouping so meals logged for past days stay
-  /// under the selected diary date rather than the timestamp they were saved.
+  /// Exact nutrient values stored in Firestore for this entry.
+  /// These values represent the entire logged quantity, not one serving.
+  final backend.Nutrients? nutrientsSnapshot;
+
+  /// Local calendar date (YYYY-MM-DD) this entry belongs to.
   final String? dateKey;
 
-  /// Exact serving unit stored on the log (e.g. "1 cup"), falls back to food.servingLabel.
+  /// Exact serving unit stored on the log.
   final String? servingUnit;
 
   /// Firestore source ('pinoy', 'custom', 'usda', 'recipe').
   final String? source;
 
-  /// Document ID in `foods/` or `users/{uid}/customFoods/`.
+  /// Document ID in foods/ or users/{uid}/customFoods/.
   final String? foodRefId;
 
   String get effectiveSource => source ?? food.source;
+
   String get effectiveServingUnit =>
-      (servingUnit != null && servingUnit!.isNotEmpty) ? servingUnit! : food.servingLabel;
+      (servingUnit != null && servingUnit!.isNotEmpty)
+          ? servingUnit!
+          : food.servingLabel;
 
   DateTime get calendarDate {
     if (dateKey != null && dateKey!.length == 10) {
       final parsed = DateTime.tryParse(dateKey!);
-      if (parsed != null) return DateTime(parsed.year, parsed.month, parsed.day);
+      if (parsed != null) {
+        return DateTime(parsed.year, parsed.month, parsed.day);
+      }
     }
     return Formatters.dateOnly(loggedAt);
   }
 
-  double get calories => food.calories * servings;
+  double get calories =>
+      nutrientsSnapshot?.calories ?? food.calories * servings;
 
-  NutritionTotals get totals => NutritionTotals(
-        calories: food.calories * servings,
-        protein: food.protein * servings,
-        carbs: food.carbs * servings,
-        fat: food.fat * servings,
+  NutritionTotals get totals {
+    final snapshot = nutrientsSnapshot;
+
+    if (snapshot != null) {
+      return NutritionTotals(
+        calories: snapshot.calories,
+        protein: snapshot.protein,
+        carbs: snapshot.carbs,
+        fat: snapshot.fat,
       );
+    }
+
+    return NutritionTotals(
+      calories: food.calories * servings,
+      protein: food.protein * servings,
+      carbs: food.carbs * servings,
+      fat: food.fat * servings,
+    );
+  }
 
   /// "1 plate" or "1.5 × 1 plate".
   String get servingText => servings == 1
@@ -100,6 +124,7 @@ class MealEntry {
     String? servingUnit,
     String? source,
     String? foodRefId,
+    backend.Nutrients? nutrientsSnapshot,
   }) {
     return MealEntry(
       id: id ?? this.id,
@@ -111,6 +136,7 @@ class MealEntry {
       servingUnit: servingUnit ?? this.servingUnit,
       source: source ?? this.source,
       foodRefId: foodRefId ?? this.foodRefId,
+      nutrientsSnapshot: nutrientsSnapshot ?? this.nutrientsSnapshot,
     );
   }
 }

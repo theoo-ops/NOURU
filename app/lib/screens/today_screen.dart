@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +12,7 @@ import '../providers/daily_log_provider.dart';
 import '../providers/food_filter_provider.dart';
 import '../providers/goals_provider.dart';
 import '../providers/hydration_provider.dart';
+import '../providers/profile_provider.dart';
 import '../router/app_router.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_scaffold.dart';
@@ -29,19 +31,38 @@ class TodayScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+
+    final profile = context.watch<ProfileProvider>().profile;
+    final userName = profile?.displayName.trim() ?? '';
+
+    final firstName = userName.isEmpty
+        ? ''
+        : userName.split(RegExp(r'\s+')).first;
+
     final log = context.watch<DailyLogProvider>();
     final goal = context.watch<GoalsProvider>().goal;
     final hydration = context.watch<HydrationProvider>();
+
     final meals = log.entriesOn(now);
 
     return ShellPage(
       child: ListView(
         padding: AppSpacing.page,
         children: [
-          _Header(now: now),
+          _Header(
+            now: now,
+            firstName: firstName,
+          ),
+
           const SizedBox(height: 18),
-          _DailyBalanceCard(totals: log.todayTotals, goal: goal),
+
+          _DailyBalanceCard(
+            totals: log.todayTotals,
+            goal: goal,
+          ),
+
           const SizedBox(height: 14),
+
           HydrationCard(
             filledGlasses: hydration.filledGlasses,
             totalGlasses: hydration.totalGlasses,
@@ -50,11 +71,16 @@ class TodayScreen extends StatelessWidget {
             onGlassTap: hydration.tapGlass,
             onAdd: () {
               if (!hydration.addGlass()) {
-                showAppSnackBar(context, "You've reached today's water goal. Nice!");
+                showAppSnackBar(
+                  context,
+                  "You've reached today's water goal. Nice!",
+                );
               }
             },
           ),
+
           const SizedBox(height: 22),
+
           SectionHeader(
             title: "Today's meals",
             actionLabel: 'View all',
@@ -63,7 +89,9 @@ class TodayScreen extends StatelessWidget {
               context.go(AppRoutes.foodLog);
             },
           ),
+
           const SizedBox(height: 8),
+
           if (meals.isEmpty)
             const EmptyState(
               icon: Icons.restaurant_menu_rounded,
@@ -91,12 +119,18 @@ class TodayScreen extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.now});
+  const _Header({
+    required this.now,
+    required this.firstName,
+  });
 
   final DateTime now;
+  final String firstName;
 
   @override
   Widget build(BuildContext context) {
+    final greeting = Formatters.greeting(now).replaceAll('!', '');
+
     return Row(
       children: [
         Expanded(
@@ -105,13 +139,23 @@ class _Header extends StatelessWidget {
             children: [
               Text(
                 Formatters.longDate(now).toUpperCase(),
-                style: AppTextStyles.overline.copyWith(fontSize: 10.5),
+                style: AppTextStyles.overline.copyWith(
+                  fontSize: 10.5,
+                ),
               ),
+
               const SizedBox(height: 4),
-              Text(Formatters.greeting(now), style: AppTextStyles.greeting),
+
+              Text(
+                firstName.isEmpty
+                    ? '$greeting!'
+                    : '$greeting, $firstName!',
+                style: AppTextStyles.greeting,
+              ),
             ],
           ),
         ),
+
         DecoratedBox(
           decoration: const BoxDecoration(
             color: AppColors.surface,
@@ -120,9 +164,17 @@ class _Header extends StatelessWidget {
           ),
           child: IconButton(
             tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_none_rounded, size: 20),
+            icon: const Icon(
+              Icons.notifications_none_rounded,
+              size: 20,
+            ),
             color: AppColors.primary,
-            onPressed: () => showAppSnackBar(context, "You're all caught up. No new notifications."),
+            onPressed: () {
+              showAppSnackBar(
+                context,
+                "You're all caught up. No new notifications.",
+              );
+            },
           ),
         ),
       ],
@@ -131,14 +183,20 @@ class _Header extends StatelessWidget {
 }
 
 class _DailyBalanceCard extends StatelessWidget {
-  const _DailyBalanceCard({required this.totals, required this.goal});
+  const _DailyBalanceCard({
+    required this.totals,
+    required this.goal,
+  });
 
   final NutritionTotals totals;
   final NutritionGoal goal;
 
   @override
   Widget build(BuildContext context) {
-    final remaining = goal.isUnset ? 0.0 : goal.calories - totals.calories;
+    final remaining = goal.isUnset
+        ? 0.0
+        : goal.calories - totals.calories;
+
     final isOver = !goal.isUnset && remaining < 0;
 
     return AppCard(
@@ -148,7 +206,10 @@ class _DailyBalanceCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text('Your daily balance', style: AppTextStyles.cardTitle),
+                child: Text(
+                  'Your daily balance',
+                  style: AppTextStyles.cardTitle,
+                ),
               ),
               Text(
                 '${Formatters.number(goal.calories)} kcal goal',
@@ -156,10 +217,15 @@ class _DailyBalanceCard extends StatelessWidget {
               ),
             ],
           ),
+
           const SizedBox(height: 14),
+
           LayoutBuilder(
             builder: (context, constraints) {
-              final ringSize = (constraints.maxWidth * 0.36).clamp(96.0, 132.0);
+              final ringSize = (constraints.maxWidth * 0.36)
+                  .clamp(96.0, 132.0)
+                  .toDouble();
+
               return Row(
                 children: [
                   CalorieRing(
@@ -167,7 +233,9 @@ class _DailyBalanceCard extends StatelessWidget {
                     goal: goal.calories,
                     size: ringSize,
                   ),
+
                   const SizedBox(width: 18),
+
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,14 +245,19 @@ class _DailyBalanceCard extends StatelessWidget {
                           alignment: Alignment.centerLeft,
                           child: Text(
                             Formatters.number(remaining.abs()),
-                            style: AppTextStyles.bigNumber.copyWith(fontSize: 30),
+                            style: AppTextStyles.bigNumber.copyWith(
+                              fontSize: 30,
+                            ),
                           ),
                         ),
+
                         Text(
                           isOver ? 'kcal over' : 'kcal remaining',
                           style: AppTextStyles.subtitle,
                         ),
+
                         const SizedBox(height: 6),
+
                         Text(
                           goal.isUnset
                               ? 'Set your daily goal in Profile.'
@@ -202,7 +275,9 @@ class _DailyBalanceCard extends StatelessWidget {
               );
             },
           ),
+
           const SizedBox(height: 16),
+
           Row(
             children: [
               Expanded(
@@ -213,7 +288,9 @@ class _DailyBalanceCard extends StatelessWidget {
                   color: AppColors.protein,
                 ),
               ),
+
               const SizedBox(width: 12),
+
               Expanded(
                 child: MacroProgressBar(
                   label: 'Carbs',
@@ -222,7 +299,9 @@ class _DailyBalanceCard extends StatelessWidget {
                   color: AppColors.carbs,
                 ),
               ),
+
               const SizedBox(width: 12),
+
               Expanded(
                 child: MacroProgressBar(
                   label: 'Fats',

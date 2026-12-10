@@ -47,6 +47,10 @@ class FoodFilterProvider extends ChangeNotifier {
   bool get canGoForward =>
       _diaryDate.isBefore(Formatters.dateOnly(DateTime.now()));
 
+DateTime get earliestDiaryDate {
+  final today = Formatters.dateOnly(DateTime.now());
+  return DateTime(today.year, today.month, today.day - 365);
+}
   /// Resets filters whenever the signed-in user changes or signs out.
   void syncUser(String? uid) {
     if (_userId == uid) return;
@@ -73,10 +77,18 @@ class FoodFilterProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void previousDay() {
-    _diaryDate = DateTime(_diaryDate.year, _diaryDate.month, _diaryDate.day - 1);
-    notifyListeners();
-  }
+ void previousDay() {
+   final previous = DateTime(
+     _diaryDate.year,
+     _diaryDate.month,
+     _diaryDate.day - 1,
+   );
+
+   if (previous.isBefore(earliestDiaryDate)) return;
+
+   _diaryDate = previous;
+   notifyListeners();
+ }
 
   void nextDay() {
     if (!canGoForward) return;
