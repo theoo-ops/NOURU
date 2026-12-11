@@ -5,6 +5,12 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:nouru_backend/nouru_backend/nouru_backend.dart';
 
+const String _googleServerClientId = String.fromEnvironment(
+  'GOOGLE_SERVER_CLIENT_ID',
+  defaultValue:
+      '60573726500-ikcgeldm4kr5otqs2li9736bumqjsrjk.apps.googleusercontent.com',
+);
+
 enum AuthAction { google, email, reset }
 
 /// Lightweight signed-in user summary exposed to UI and tests.
@@ -118,7 +124,7 @@ class AuthProvider extends ChangeNotifier {
           ..setCustomParameters({'prompt': 'select_account'});
         credential = await _auth.signInWithPopup(googleProvider);
       } else {
-        await (_googleInit ??= GoogleSignIn.instance.initialize());
+        await _ensureGoogleSignInInitialized();
         final account = await GoogleSignIn.instance.authenticate();
         final idToken = account.authentication.idToken;
         if (idToken == null) {
@@ -243,7 +249,7 @@ class AuthProvider extends ChangeNotifier {
         ..setCustomParameters({'prompt': 'select_account'});
       await user.reauthenticateWithPopup(googleProvider);
     } else {
-      await (_googleInit ??= GoogleSignIn.instance.initialize());
+      await _ensureGoogleSignInInitialized();
       final account = await GoogleSignIn.instance.authenticate();
       final idToken = account.authentication.idToken;
       if (idToken == null) {
@@ -273,6 +279,21 @@ class AuthProvider extends ChangeNotifier {
     _user = null;
     _errorMessage = null;
     notifyListeners();
+  }
+
+  Future<void> _ensureGoogleSignInInitialized() async {
+    final existing = _googleInit;
+    if (existing != null) return existing;
+    final init = GoogleSignIn.instance.initialize(
+      serverClientId: _googleServerClientId,
+    );
+    _googleInit = init;
+    try {
+      await init;
+    } catch (_) {
+      _googleInit = null;
+      rethrow;
+    }
   }
 
   Future<bool> _completeFirebaseSignIn(User? user) async {
