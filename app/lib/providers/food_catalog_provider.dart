@@ -684,17 +684,26 @@ void syncUser(String? uid) {
     });
   }
 
-@override
-void dispose() {
-  _disposed = true;
+  /// The user's custom food with [id], or null if it isn't loaded.
+  backend.CustomFood? customFoodById(String id) {
+    for (final f in _customFoods) {
+      if (f.id == id) return f;
+    }
+    return null;
+  }
 
-  _userGeneration++;
-  _catalogRequestId++;
-  _recentRequestId++;
+  @override
+  void dispose() {
+    _disposed = true;
 
-  _searchDebounce?.cancel();
-  _customSub?.cancel();
-  _favoritesSub?.cancel();
+    _userGeneration++;
+    _catalogRequestId++;
+    _recentRequestId++;
 
-  super.dispose();
+    _searchDebounce?.cancel();
+    _customSub?.cancel();
+    _favoritesSub?.cancel();
+
+    super.dispose();
+  }
 }

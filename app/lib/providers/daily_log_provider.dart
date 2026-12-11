@@ -432,6 +432,33 @@ class DailyLogProvider extends ChangeNotifier {
     }
   }
 
+  /// Deletes a logged meal. Pair with [restoreEntry] for undo.
+  Future<bool> deleteEntry(MealEntry entry) async {
+    _lastError = null;
+
+    if (!useFirestore) {
+      final before = _localEntries.length;
+      _localEntries.removeWhere((e) => e.id == entry.id);
+      if (_localEntries.length == before) return false;
+      notifyListeners();
+      return true;
+    }
+
+    if (_userId == null || entry.id.isEmpty) {
+      _setError('Cannot delete this meal entry.');
+      return false;
+    }
+
+    try {
+      await backend.FoodLogService().deleteLog(entry.id);
+      return true;
+    } catch (e) {
+      debugPrint('Failed to delete food log (${entry.id}): $e');
+      _setError('Could not delete meal. Please try again.');
+      return false;
+    }
+  }
+
   /// Re-adds a previously deleted entry using its original nutrient values.
   Future<bool> restoreEntry(MealEntry entry) async {
     final restored = await addFoodAsync(
