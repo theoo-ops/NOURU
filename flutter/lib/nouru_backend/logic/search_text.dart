@@ -24,3 +24,50 @@ String normalizeSearchText(String text) {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 }
+
+/// Builds accent-free lowercase prefixes for Firestore `array-contains` search,
+/// capped at [maxKeywords] (60 for `customFoods` per `firestore.rules`).
+///
+/// Mirrors `tools/lib/keywords.ts`. Adds whole words first so multi-word names
+/// remain searchable by every word even when truncated.
+List<String> buildSearchKeywords(
+  Iterable<String?> phrases, {
+  int minPrefix = 2,
+  int maxKeywordLength = 40,
+  int maxKeywords = 60,
+}) {
+  final out = <String>{};
+  final normalizedPhrases = <List<String>>[];
+
+  for (final phrase in phrases) {
+    if (phrase == null || phrase.trim().isEmpty) continue;
+    final words = normalizeSearchText(phrase)
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (words.isEmpty) continue;
+    normalizedPhrases.add(words);
+    for (final w in words) {
+      if (out.length >= maxKeywords) return out.toList();
+      out.add(w.length > maxKeywordLength ? w.substring(0, maxKeywordLength) : w);
+    }
+  }
+
+  for (final words in normalizedPhrases) {
+    for (var i = 0; i < words.length; i++) {
+      final joined = words.sublist(i).join(' ');
+      final tail = joined.length > maxKeywordLength
+          ? joined.substring(0, maxKeywordLength)
+          : joined;
+      for (var len = minPrefix; len <= tail.length; len++) {
+        if (out.length >= maxKeywords) return out.toList();
+        final prefix = tail.substring(0, len);
+        if (!prefix.endsWith(' ')) out.add(prefix);
+      }
+      if (words[i].length < minPrefix && out.length < maxKeywords) {
+        out.add(words[i]);
+      }
+    }
+  }
+  return out.toList();
+}

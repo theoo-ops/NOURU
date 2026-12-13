@@ -103,7 +103,7 @@ class FoodLogService {
 
   Future<void> _touchRecent(FoodLog log) async {
     final id = log.foodRefId;
-    if (id == null || log.source == FoodSource.custom) return;
+    if (id == null) return;
     final perUnit = log.nutrientsSnapshot.scale(1 / (log.quantity > 0 ? log.quantity : 1)).rounded();
     await refs.recentFoods().doc(id).set({
       'source': log.source.name,

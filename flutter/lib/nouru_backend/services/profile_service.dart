@@ -21,38 +21,43 @@ class ProfileService {
   final FirestoreRefs refs;
 
   /// Call right after sign-up / sign-in. Creates users/{uid} and
-  /// goals/current if they don't exist yet (safe to call every launch).
+  /// users/{uid}/goals/current (with [Goals.defaults]) if either is missing,
+  /// so the Today/Dashboard screens always have targets to compare against.
+  /// Safe to call every launch (2 reads, writes only when something is missing).
   Future<void> ensureProfile(User user, {String timezone = 'Asia/Manila'}) async {
     final ref = refs.user(user.uid);
+    final goalsRef = ref.collection('goals').doc('current');
     final snap = await ref.get();
-    if (snap.exists) return;
+    if (snap.exists) {
+      final goalsSnap = await goalsRef.get();
+      if (!goalsSnap.exists) await _writeDefaultGoals(goalsRef);
+      return;
+    }
 
     final displayName = (user.displayName?.trim().isNotEmpty ?? false)
         ? user.displayName!.trim()
         : (user.email?.split('@').first ?? 'NOURU user');
 
-    final batch = refs.db.batch()
-      ..set(ref, {
-        'displayName': displayName.length > 60 ? displayName.substring(0, 60) : displayName,
-        'email': user.email,
-        'photoId': null,
-        'birthDate': null,
-        'sex': null,
-        'heightCm': null,
-        'currentWeightKg': null,
-        'activityLevel': 'light',
-        'goalType': 'maintain',
-        'units': 'metric',
-        'timezone': timezone,
-        'reminderSettings': ReminderSettings.defaults.toMap(),
-        'createdAt': FieldValue.serverTimestamp(),
-      })
-      ..set(ref.collection('goals').doc('current'), {
-        ...Goals.defaults.toMap(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    await batch.commit();
+    await ref.set({
+      'displayName': displayName.length > 60 ? displayName.substring(0, 60) : displayName,
+      'email': user.email,
+      'photoId': null,
+      'birthDate': null,
+      'sex': null,
+      'heightCm': null,
+      'currentWeightKg': null,
+      'activityLevel': 'light',
+      'goalType': 'maintain',
+      'units': 'metric',
+      'timezone': timezone,
+      'reminderSettings': ReminderSettings.defaults.toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    await _writeDefaultGoals(goalsRef);
   }
+
+  Future<void> _writeDefaultGoals(DocumentReference<Map<String, dynamic>> goalsRef) =>
+      goalsRef.set({...Goals.defaults.toMap(), 'updatedAt': FieldValue.serverTimestamp()});
 
   Stream<UserProfile?> watchProfile() => refs.user().snapshots().map(
         (s) => s.exists ? UserProfile.fromMap(s.id, s.data()!) : null,
@@ -93,7 +98,7 @@ class ProfileService {
       if (activityLevel != null) 'activityLevel': activityLevelToString(activityLevel),
       if (goalType != null) 'goalType': goalType.name,
       if (units != null) 'units': units.name,
-      if (timezone != null) 'timezone': timezone,
+      'timezone': ?timezone,
       if (reminderSettings != null) 'reminderSettings': reminderSettings.toMap(),
     };
     if (changes.isNotEmpty) await refs.user().update(changes);

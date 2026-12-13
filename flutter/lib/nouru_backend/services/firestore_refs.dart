@@ -30,6 +30,7 @@ class FirestoreRefs {
   DocumentReference<Map<String, dynamic>> summary(String date) => summaries().doc(date);
   CollectionReference<Map<String, dynamic>> weightEntries() => user().collection('weightEntries');
   CollectionReference<Map<String, dynamic>> recipes() => user().collection('recipes');
+  CollectionReference<Map<String, dynamic>> customFoods() => user().collection('customFoods');
   CollectionReference<Map<String, dynamic>> favorites() => user().collection('favorites');
   CollectionReference<Map<String, dynamic>> recentFoods() => user().collection('recentFoods');
   CollectionReference<Map<String, dynamic>> images() => user().collection('images');
@@ -41,6 +42,7 @@ class FirestoreRefs {
         summaries(),
         weightEntries(),
         recipes(),
+        customFoods(),
         favorites(),
         recentFoods(),
         images(),

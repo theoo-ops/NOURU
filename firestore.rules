@@ -141,6 +141,23 @@ service cloud.firestore {
     }
 
     // ---------- users ----------
+    // User-created foods (Stage 2). Doc ID is referenced by foodLogs.foodRefId
+    // when source == 'custom'. Nutrients are per one serving.
+    function validCustomFood(d) {
+      return d.keys().hasOnly(['name', 'brand', 'category', 'servingLabel', 'servingGrams',
+                               'nutrientsPerServing', 'searchKeywords', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['name', 'servingLabel', 'nutrientsPerServing', 'searchKeywords',
+                            'createdAt', 'updatedAt'])
+        && strLen(d.name, 1, 120)
+        && optStr(d, 'brand', 60)
+        && optStr(d, 'category', 40)
+        && strLen(d.servingLabel, 1, 60)
+        && (!('servingGrams' in d) || d.servingGrams == null || inRange(d.servingGrams, 1, 5000))
+        && validNutrients(d.nutrientsPerServing)
+        && d.searchKeywords is list
+        && d.searchKeywords.size() <= 60;
+    }
+
     match /users/{uid} {
       allow read, delete: if isOwner(uid);
       allow create: if isOwner(uid)
@@ -216,12 +233,25 @@ service cloud.firestore {
           && optImageId(request.resource.data);
       }
 
+      match /customFoods/{foodId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && foodId.matches('^[A-Za-z0-9_-]{1,64}$')
+          && validCustomFood(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwner(uid)
+          && validCustomFood(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+      }
+
       // Doc ID = foodRefId (Pinoy slug, USDA fdcId or recipe id).
       match /favorites/{foodRefId} {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid)
           && request.resource.data.keys().hasOnly(['source', 'name', 'servingLabel', 'nutrients', 'addedAt'])
-          && request.resource.data.source in ['pinoy', 'usda', 'recipe']
+          && request.resource.data.source in ['pinoy', 'usda', 'recipe', 'custom']
           && strLen(request.resource.data.name, 1, 120)
           && optStr(request.resource.data, 'servingLabel', 60)
           && (!('nutrients' in request.resource.data) || validNutrients(request.resource.data.nutrients))
@@ -233,7 +263,7 @@ service cloud.firestore {
         allow create, update: if isOwner(uid)
           && request.resource.data.keys().hasOnly(
                ['source', 'refId', 'name', 'servingUnit', 'lastQuantity', 'nutrientsPerUnit', 'useCount', 'lastUsedAt'])
-          && request.resource.data.source in ['pinoy', 'usda', 'recipe']
+          && request.resource.data.source in ['pinoy', 'usda', 'recipe', 'custom']
           && request.resource.data.refId == foodRefId
           && strLen(request.resource.data.name, 1, 120)
           && strLen(request.resource.data.servingUnit, 0, 60)
